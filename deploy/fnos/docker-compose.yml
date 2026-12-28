@@ -1,0 +1,67 @@
+services:
+  yesplaymusic:
+    image: fogforest/yesplaymusic:latest
+    container_name: yesplaymusic
+    restart: unless-stopped
+    ports:
+      - "8365:80"
+    volumes:
+      - ./dist:/usr/share/nginx/html
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    environment:
+      - NODE_TLS_REJECT_UNAUTHORIZED=0
+    depends_on:
+      - unblockneteasemusic
+      - aura-backend
+    networks:
+      yesplay_net:
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  unblockneteasemusic:
+    image: pan93412/unblock-netease-music-enhanced
+    container_name: unblockneteasemusic
+    restart: unless-stopped
+    command: -o kuwo kugou bilibili -p 80:443 -f 111.124.200.67 -e -
+    networks:
+      yesplay_net:
+        aliases:
+          - music.163.com
+          - interface.music.163.com
+          - interface3.music.163.com
+          - interface.music.163.com.163jiasu.com
+          - interface3.music.163.com.163jiasu.com
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  aura-backend:
+    image: node:20-alpine
+    container_name: aura-music-backend
+    restart: unless-stopped
+    working_dir: /app
+    volumes:
+      - ./backend:/app
+      - ./sources:/app/sources
+    environment:
+      - PORT=3000
+      - HOST=0.0.0.0
+      - NODE_ENV=production
+      - NODE_OPTIONS=--openssl-legacy-provider
+    command: sh -c "if [ ! -d node_modules ]; then npm install --omit=dev; fi && node dist/index.js"
+    networks:
+      yesplay_net:
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+networks:
+  yesplay_net:
+    driver: bridge
