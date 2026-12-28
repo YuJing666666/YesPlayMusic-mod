@@ -151,7 +151,8 @@
       // 若当前曲目已探测过音源列表，优先展示真实测出的码率与体积
       if (!window._currentCustomSourceQuality && curTrackId && window._auraSongSourcesCache) {
         const prefix = `${curTrackId}_`;
-        for (const [ck, cands] of Object.entries(window._auraSongSourcesCache)) {
+        for (const [ck, entry] of Object.entries(window._auraSongSourcesCache)) {
+          const cands = Array.isArray(entry) ? entry : entry?.list;
           if (ck.startsWith(prefix) && Array.isArray(cands)) {
             const matched = cands.find(c => c.available && c.key === activeKey && c.quality);
             if (matched) { quality = matched.quality; break; }
@@ -243,42 +244,74 @@
           const sKey = item.getAttribute('data-key');
           const sQuality = item.getAttribute('data-quality') || '';
 
+          const toastDispatch = (window._yesplayApp || document.getElementById('app')?.__vue__)?.$store?.dispatch;
+          const showToast = (msg) => {
+            if (typeof toastDispatch === 'function') toastDispatch('showToast', msg);
+          };
+
           if (isCurrent) {
-            alert(`当前已在播放 [${sName}] 音源`);
+            showToast(`当前已在播放 [${sName}] 音源`);
             return;
           }
 
           if (!isAvailable || !targetUrl) {
-            alert(`[${sName}] 该平台暂未匹配到可用音轨，已为您保留当前播放`);
+            showToast(`[${sName}] 暂未匹配到可用音轨，已保留当前播放`);
             return;
           }
 
           if (targetUrl && player) {
+            // 保存切换前状态，若新音源加载失败则自动回退
+            const prev = {
+              url: player._howler?._src ? String(player._howler._src) : '',
+              directUrl: player.currentTrack?._directUrl || null,
+              name: window._currentCustomSourceName || null,
+              key: window._currentCustomSourceKey || null,
+              quality: window._currentCustomSourceQuality || null,
+              seek: (() => { try { const v = player._howler?.seek(); return typeof v === 'number' ? v : 0; } catch { return 0; } })(),
+            };
+
             window._currentCustomSourceName = sName;
             window._currentCustomSourceKey = sKey;
             window._currentCustomSourceQuality = sQuality;
             window._auraManualSwitching = true;
-            
+
             if (player.currentTrack) {
               player.currentTrack._directUrl = targetUrl;
             }
-            
+
             // 归零从头播放，消除不同平台音轨时间轴错乱
             player._playAudioSource(targetUrl, true);
             setTimeout(() => {
-              if (player._howler) {
-                player._howler.seek(0);
+              const howler = player._howler;
+              if (howler && typeof howler.once === 'function' && prev.url && prev.url !== targetUrl) {
+                let rolledBack = false;
+                const rollback = () => {
+                  if (rolledBack || player.currentTrack?.id !== songId) return;
+                  rolledBack = true;
+                  window._currentCustomSourceName = prev.name;
+                  window._currentCustomSourceKey = prev.key;
+                  window._currentCustomSourceQuality = prev.quality;
+                  if (player.currentTrack) {
+                    if (prev.directUrl) player.currentTrack._directUrl = prev.directUrl;
+                    else delete player.currentTrack._directUrl;
+                  }
+                  player._playAudioSource(prev.url, true);
+                  setTimeout(() => {
+                    try { if (player._howler && prev.seek > 0) player._howler.seek(prev.seek); } catch {}
+                    updatePlayerSourceBadge();
+                  }, 250);
+                  showToast(`[${sName}] 加载失败，已自动回退原音源`);
+                };
+                howler.once('loaderror', rollback);
+                howler.once('playerror', rollback);
               }
+              try { if (howler) howler.seek(0); } catch {}
               window._auraManualSwitching = false;
             }, 200);
-            
+
             updatePlayerSourceBadge();
             closeSourcePopover();
-            
-            const toastDispatch = (window._yesplayApp || document.getElementById('app')?.__vue__)?.$store?.dispatch;
-            if (typeof toastDispatch === 'function') {
-              toastDispatch('showToast', `已成功为您切换至 [${sName}] 音源并从头播放`);
-            }
+            showToast(`已切换至 [${sName}]${sQuality ? ` · ${sQuality}` : ''} 并从头播放`);
           }
         });
       });

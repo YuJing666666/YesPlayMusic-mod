@@ -1,6 +1,6 @@
 # fnOS 线上部署定制层（`:8365`）
 
-本目录收编了飞牛 NAS（`100.109.89.37:/vol1/1000/docker/yesplaymusic/`）线上正在运行的定制配置与产物，与仓库根目录上游 `YesPlayMusic` 源码（`src/`、`public/`、`vue.config.js`）隔离存放，避免后续同步上游时产生冲突。
+本目录收编了飞牛 NAS（`<NAS_IP>:/vol1/1000/docker/yesplaymusic/`）线上正在运行的定制配置与产物，与仓库根目录上游 `YesPlayMusic` 源码（`src/`、`public/`、`vue.config.js`）隔离存放，避免后续同步上游时产生冲突。
 
 ## 架构概览（四容器前后端分离）
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Lightweight smoke test for fnOS YesPlayMusic stack (:8365 or temp port via BASE_URL)
 set -euo pipefail
-BASE="${BASE_URL:-http://100.109.89.37:8365}"
+BASE="${BASE_URL:-http://127.0.0.1:8365}"
 
 echo "=== Smoke test: $BASE ==="
 code_root=$(curl -sS -o /dev/null -w "%{http_code}" --max-time 5 "$BASE/")
