@@ -111,39 +111,55 @@
       if (!window._auraManualSwitching) {
         window._currentCustomSourceKey = null;
         window._currentCustomSourceName = null;
+        window._currentCustomSourceQuality = null;
       }
     }
     if (player && player._howler && player._howler._src) {
       const src = String(player._howler._src);
       const activeKey = getCurrentPlayingSourceKey(player);
+      const isFlacUrl = /\.flac(\?|$|%3F)/i.test(decodeURIComponent(src));
 
       let label = '网易云音乐';
-      let quality = '320K';
+      let quality = isFlacUrl ? 'FLAC' : '';
 
       if (window._currentCustomSourceName) {
         label = window._currentCustomSourceName;
+        if (window._currentCustomSourceQuality) quality = window._currentCustomSourceQuality;
       } else if (activeKey === 'kw') {
         label = '酷我音乐';
-        quality = 'FLAC';
+        if (!quality) quality = 'MP3';
       } else if (activeKey === 'mg') {
         label = '咪咕音乐';
-        quality = 'FLAC';
+        if (!quality) quality = 'MP3';
       } else if (activeKey === 'kg') {
         label = '酷狗音乐';
-        quality = '320K';
+        if (!quality) quality = 'MP3';
       } else if (activeKey === 'tx') {
         label = 'QQ音乐';
+        if (!quality) quality = 'MP3';
       } else if (activeKey === 'qsvip') {
         label = '汽水VIP';
-        quality = 'VIP';
+        if (!quality) quality = 'VIP';
       } else if (activeKey === 'bilibili') {
         label = 'B站原声';
-        quality = '260K';
+        if (!quality) quality = 'AAC';
       } else if (activeKey === 'wy') {
         label = src.includes('music.126.net') ? '网易云官方' : '网易云解灰';
+        if (!quality) quality = '在线';
       }
 
-      const newText = `${label} · ${quality}`;
+      // 若当前曲目已探测过音源列表，优先展示真实测出的码率与体积
+      if (!window._currentCustomSourceQuality && curTrackId && window._auraSongSourcesCache) {
+        const prefix = `${curTrackId}_`;
+        for (const [ck, cands] of Object.entries(window._auraSongSourcesCache)) {
+          if (ck.startsWith(prefix) && Array.isArray(cands)) {
+            const matched = cands.find(c => c.available && c.key === activeKey && c.quality);
+            if (matched) { quality = matched.quality; break; }
+          }
+        }
+      }
+
+      const newText = quality ? `${label} · ${quality}` : label;
       if (newText !== _lastBadgeText) {
         _lastBadgeText = newText;
         badge.innerHTML = `<span>${newText}</span><svg viewBox="0 0 24 24" width="12" height="12" stroke="currentColor" stroke-width="2.5" fill="none" style="margin-left: 4px;"><polyline points="6 9 12 15 18 9"></polyline></svg>`;
@@ -202,7 +218,7 @@
           ${availList.length ? availList.map(c => {
             const isPlaying = c.key === realActiveKey;
             return `
-              <div class="aura-popover-item available ${isPlaying ? 'current' : ''}" data-key="${c.key}" data-url="${encodeURIComponent(c.url)}" data-name="${c.name}">
+              <div class="aura-popover-item available ${isPlaying ? 'current' : ''}" data-key="${c.key}" data-url="${encodeURIComponent(c.url)}" data-name="${c.name}" data-quality="${c.quality || ''}" title="${c.note || ''}">
                 <div class="aura-popover-item-left">
                   <span class="aura-popover-dot dot-green"></span>
                   <span class="aura-popover-source-name">${c.name}</span>
@@ -225,6 +241,7 @@
           const sName = item.getAttribute('data-name');
           const targetUrl = decodeURIComponent(item.getAttribute('data-url'));
           const sKey = item.getAttribute('data-key');
+          const sQuality = item.getAttribute('data-quality') || '';
 
           if (isCurrent) {
             alert(`当前已在播放 [${sName}] 音源`);
@@ -239,6 +256,7 @@
           if (targetUrl && player) {
             window._currentCustomSourceName = sName;
             window._currentCustomSourceKey = sKey;
+            window._currentCustomSourceQuality = sQuality;
             window._auraManualSwitching = true;
             
             if (player.currentTrack) {

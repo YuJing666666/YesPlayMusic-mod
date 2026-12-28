@@ -1320,7 +1320,7 @@ var apiRoutes = async (server) => {
         for (const u of tryUrls) {
           const check = await verifyAudioFullness(u, { officialDurationSec, referer: "https://www.bilibili.com/" });
           if (check.ok) {
-            return { url: u, title: cand.item.title, duration: play.duration || cand.dur, quality: play.quality || "260k" };
+            return { url: u, title: cand.item.title, duration: play.duration || cand.dur, quality: play.quality || "260k", totalBytes: check.totalBytes || 0, realDur: check.realDur || 0 };
           }
         }
       }
@@ -1598,6 +1598,18 @@ var apiRoutes = async (server) => {
       { key: "bilibili", name: "B\u7AD9\u539F\u58F0\u65E0\u635F", quality: "260K AAC" },
       { key: "kg", name: "\u9177\u72D7\u97F3\u4E50", quality: "320K \u6781\u9AD8" }
     ];
+    const fmtRealQuality = (bytes, durSec, url, fallback) => {
+      const size = Number(bytes) || 0;
+      const dur = Number(durSec) || Number(officialDurationSec) || 0;
+      const isFlac = /\.flac(\?|$)/i.test(String(url || ""));
+      const mb = size > 0 ? ` ${(size / 1048576).toFixed(1)}MB` : "";
+      if (isFlac) return `FLAC${mb}`;
+      if (size > 0 && dur > 10) {
+        const kbps = Math.round(size * 8 / dur / 1e3);
+        if (kbps >= 32 && kbps <= 2e3) return `${kbps}K${mb}`;
+      }
+      return `${fallback}${mb}`;
+    };
     const checkPromises = sourceDefs.map(async (def) => {
       if (def.key === "wy") {
         try {
@@ -1611,11 +1623,13 @@ var apiRoutes = async (server) => {
           if (songData && songData.url && songData.url.startsWith("http") && !songData.freeTrialInfo) {
             const check = await verifyAudioFullness(songData.url, { officialDurationSec, referer: "https://music.163.com/" });
             if (check.ok) {
+              const size = check.totalBytes || songData.size || 0;
               return {
                 key: "wy",
                 name: "\u7F51\u6613\u4E91\u5B98\u65B9",
                 available: true,
-                quality: "320K \u539F\u58F0",
+                quality: fmtRealQuality(size, check.realDur || officialDurationSec, songData.url, "MP3"),
+                size,
                 url: `/multi-api/stream?url=${encodeURIComponent(songData.url)}&source=netease`,
                 note: "\u5B98\u65B9\u76F4\u8FDE"
               };
@@ -1631,7 +1645,8 @@ var apiRoutes = async (server) => {
             key: "kw",
             name: "\u9177\u6211\u97F3\u4E50",
             available: true,
-            quality: "FLAC \u65E0\u635F",
+            quality: fmtRealQuality(kwMatch.totalBytes, kwMatch.duration || officialDurationSec, kwMatch.url, "MP3"),
+            size: kwMatch.totalBytes || 0,
             url: `/multi-api/stream?url=${encodeURIComponent(kwMatch.url)}&source=kuwo`,
             note: "\u5168\u7F51\u539F\u58F0\u63D0\u53D6"
           };
@@ -1644,7 +1659,8 @@ var apiRoutes = async (server) => {
             key: "bilibili",
             name: "B\u7AD9\u539F\u58F0\u65E0\u635F",
             available: true,
-            quality: "260K AAC",
+            quality: fmtRealQuality(biliMatch.totalBytes, biliMatch.realDur || biliMatch.duration || officialDurationSec, biliMatch.url, "AAC"),
+            size: biliMatch.totalBytes || 0,
             url: `/multi-api/stream?url=${encodeURIComponent(biliMatch.url)}&source=bilibili`,
             note: biliMatch.title.slice(0, 24)
           };
