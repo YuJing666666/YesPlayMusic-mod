@@ -916,11 +916,18 @@ var LxCustomSourceManager = class _LxCustomSourceManager {
       return null;
     }
   }
-  // 调度获取音乐链接：按顺序向已启用的音源请求
+  // 调度获取音乐链接：按顺序向已启用的音源请求（带单次 4.5s 超时与连续失败熔断）
   async resolveMusicUrl(source, songInfo, quality = "128k") {
+    this._sourceHealth = this._sourceHealth || new Map();
     const enabledSources = Array.from(this.loadedSources.values()).filter((item) => item.info.enabled && item.requestHandler);
     for (const item of enabledSources) {
       if (item.info.sources && Object.keys(item.info.sources).length > 0 && !item.info.sources[source]) {
+        continue;
+      }
+      const healthKey = `${item.info.name}:${source}`;
+      const health = this._sourceHealth.get(healthKey);
+      if (health && health.until > Date.now()) {
+        console.log(`[LxCustomSourceManager] Skipping ${healthKey} (cooldown ${Math.ceil((health.until - Date.now()) / 1e3)}s left)`);
         continue;
       }
       try {
@@ -944,8 +951,12 @@ var LxCustomSourceManager = class _LxCustomSourceManager {
             }
           }
         };
-        const resultUrl = await handler(inputData);
+        const resultUrl = await Promise.race([
+          handler(inputData),
+          new Promise((_, reject) => setTimeout(() => reject(new Error("timeout(4.5s)")), 4500))
+        ]);
         if (resultUrl && typeof resultUrl === "string" && resultUrl.startsWith("http")) {
+          this._sourceHealth.delete(healthKey);
           console.log(`[LxCustomSourceManager] \u2713 ${item.info.name} successfully resolved URL: ${resultUrl.slice(0, 60)}...`);
           return {
             url: resultUrl,
@@ -953,8 +964,12 @@ var LxCustomSourceManager = class _LxCustomSourceManager {
             sourceName: item.info.name
           };
         }
+        throw new Error("empty_url");
       } catch (err) {
-        console.warn(`[LxCustomSourceManager] ${item.info.name} failed for ${songInfo.name}:`, err.message);
+        const fails = (health?.fails || 0) + 1;
+        const until = fails >= 2 ? Date.now() + 10 * 60 * 1e3 : 0;
+        this._sourceHealth.set(healthKey, { fails, until });
+        console.warn(`[LxCustomSourceManager] ${item.info.name} [${source}] failed (${fails}x${until ? ", cooldown 10m" : ""}) for ${songInfo.name}:`, err.message);
       }
     }
     return null;
@@ -1260,6 +1275,7 @@ var apiRoutes = async (server) => {
       const wantDj = /dj|remix/i.test(songName);
       const wantInst = /伴奏|inst|instrumental/i.test(songName);
       const wantCover = /翻唱|cover/i.test(songName);
+      const wantComp = /精选|合集|串烧|盘点|反应|reaction|medley|playlist|混剪|bgm|电台|\d+\s*首/i.test(songName);
       const keyword = `${songName.replace(/[\(\[（【][^()\[\]（）【】]*[\)\]）】]/g, "").trim() || songName} ${artistName}`.trim();
       const results = await BilibiliAdapter.search(keyword, 1, 10);
       if (!results || results.length === 0) return null;
@@ -1270,6 +1286,7 @@ var apiRoutes = async (server) => {
         const dur = Number(item.duration) || 0;
         let penalty = 0;
         if (!sTitle.includes(coreT) && !sTitle.includes(targetT)) penalty += 6e3;
+        if (!wantComp && /精选|合集|串烧|盘点|反应|reaction|medley|playlist|混剪|bgm|电台|\d+\s*首/i.test(rawTitle)) penalty += 4e3;
         if (!wantInst && (rawTitle.includes("\u4F34\u594F") || rawTitle.includes("inst") || rawTitle.includes("\u6D88\u97F3") || rawTitle.includes("\u548C\u58F0\u7248"))) penalty += 5e3;
         if (!wantCover && (rawTitle.includes("\u7FFB\u5531") || rawTitle.includes("cover") || rawTitle.includes("\u6559\u5B66") || rawTitle.includes("\u6252\u8C31") || rawTitle.includes("\u94A2\u7434\u7248") || rawTitle.includes("\u5409\u4ED6\u7248") || rawTitle.includes("\u550F\u5450"))) penalty += 5e3;
         if (!wantDj && (rawTitle.includes("dj") || rawTitle.includes("remix") || rawTitle.includes("\u9B3C\u755C"))) penalty += 5e3;
@@ -1287,6 +1304,8 @@ var apiRoutes = async (server) => {
           } else if (diff <= 3) matchScore += 120;
           else if (diff <= 10) matchScore += 80;
           else matchScore += 30;
+        } else if (dur > 600) {
+          penalty += 4e3;
         } else if (dur >= 30) {
           matchScore += 60;
         }
