@@ -1249,10 +1249,27 @@ var apiRoutes = async (server) => {
         const bestRid = String(best.MUSICRID || "").replace("MUSIC_", "");
         if (!bestRid) continue;
         try {
-          const antiUrl = `http://antiserver.kuwo.cn/anti.s?type=convert_url&rid=${bestRid}&format=mp3&response=url`;
-          const antiRes = await import_axios6.default.get(antiUrl, { timeout: 3500 });
-          const directAudioUrl = String(antiRes.data || "").trim();
-          if (directAudioUrl && directAudioUrl.startsWith("http")) {
+          const candidates = [];
+          // 优先尝试海棠 320K 直链（302 跳转到酷我 M800 高码率 CDN）
+          try {
+            const htRes = await import_axios6.default.get(`https://musicapi.haitangw.net/music/kw.php?type=mp3&id=${encodeURIComponent(bestRid)}&level=320k`, {
+              timeout: 3500,
+              maxRedirects: 0,
+              validateStatus: (s) => s >= 200 && s < 400
+            });
+            const loc = String(htRes.headers?.location || "").trim();
+            if (loc.startsWith("http")) candidates.push(loc);
+          } catch (e) {
+          }
+          // 回退酷我官方 anti.s（多为 128K）
+          try {
+            const antiUrl = `http://antiserver.kuwo.cn/anti.s?type=convert_url&rid=${bestRid}&format=mp3&response=url`;
+            const antiRes = await import_axios6.default.get(antiUrl, { timeout: 3e3 });
+            const directAudioUrl = String(antiRes.data || "").trim();
+            if (directAudioUrl && directAudioUrl.startsWith("http")) candidates.push(directAudioUrl);
+          } catch (e) {
+          }
+          for (const directAudioUrl of candidates) {
             const check = await verifyAudioFullness(directAudioUrl, { officialDurationSec, referer: "https://www.kuwo.cn/" });
             if (check.ok) {
               return { url: directAudioUrl, name: best.SONGNAME, duration: item.dur, totalBytes: check.totalBytes };

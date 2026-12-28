@@ -47,7 +47,7 @@ services:
     image: pan93412/unblock-netease-music-enhanced
     container_name: unblockneteasemusic
     restart: unless-stopped
-    command: -o kuwo kugou bilibili -p 80:443 -f 111.124.200.67 -e -
+    command: -o migu kuwo kugou bilibili pyncmd -p 80:443 -f 111.124.200.67 -e -
     networks:
       yesplay_net:
         aliases:
