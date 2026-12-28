@@ -1,18 +1,40 @@
 services:
-  yesplaymusic:
-    image: fogforest/yesplaymusic:latest
-    container_name: yesplaymusic
+  yesplaymusic-web:
+    image: nginx:alpine
+    container_name: yesplaymusic-web
     restart: unless-stopped
     ports:
       - "8365:80"
     volumes:
-      - ./dist:/usr/share/nginx/html
+      - ./dist:/usr/share/nginx/html:ro
       - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      - ncm-api
+      - aura-backend
+    networks:
+      yesplay_net:
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  ncm-api:
+    image: node:20-alpine
+    container_name: yesplaymusic-ncm-api
+    restart: unless-stopped
+    working_dir: /app
+    volumes:
+      - ./ncm-api:/app
     environment:
+      - PORT=3000
+      - HOST=0.0.0.0
+      - NODE_ENV=production
+      # 仅在 ncm-api 容器内关闭校验：因为 unblockneteasemusic 使用自签叶证书且未提供 Root CA
       - NODE_TLS_REJECT_UNAUTHORIZED=0
+    command: node node_modules/@neteasecloudmusicapienhanced/api/app.js
     depends_on:
       - unblockneteasemusic
-      - aura-backend
     networks:
       yesplay_net:
     logging:
@@ -53,7 +75,10 @@ services:
       - HOST=0.0.0.0
       - NODE_ENV=production
       - NODE_OPTIONS=--openssl-legacy-provider
+      - NETEASE_API_URL=http://ncm-api:3000
     command: sh -c "if [ ! -d node_modules ]; then npm install --omit=dev; fi && node dist/index.js"
+    depends_on:
+      - ncm-api
     networks:
       yesplay_net:
     logging:

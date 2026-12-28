@@ -1,0 +1,11 @@
+{
+  "name": "yesplaymusic-ncm-api",
+  "private": true,
+  "version": "1.0.0",
+  "scripts": {
+    "start": "node node_modules/@neteasecloudmusicapienhanced/api/app.js"
+  },
+  "dependencies": {
+    "@neteasecloudmusicapienhanced/api": "4.35.0"
+  }
+}

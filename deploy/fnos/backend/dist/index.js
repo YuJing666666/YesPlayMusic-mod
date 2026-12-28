@@ -563,7 +563,7 @@ function isForbiddenHost(hostname) {
   if (/^172\.(1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3}$/.test(host)) return true;
   if (/^192\.168\.\d{1,3}\.\d{1,3}$/.test(host)) return true;
   if (/^100\.(6[4-9]|[7-9]\d|1[0-1]\d|12[0-7])\.\d{1,3}\.\d{1,3}$/.test(host)) return true;
-  if (host === "yesplaymusic" || host === "aura-backend" || host === "unblockneteasemusic") return true;
+  if (host === "yesplaymusic" || host === "ncm-api" || host === "aura-backend" || host === "unblockneteasemusic") return true;
   return false;
 }
 async function handleStreamProxy(req, reply) {
